@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { useDropzone, FileRejection } from 'react-dropzone'
+import { useDropzone, FileRejection, Accept } from 'react-dropzone'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Upload, ImageIcon, X, AlertTriangle } from 'lucide-react'
+import Image from 'next/image'
 import { formatFileSize } from '@/lib/api'
 
 interface ImageDropzoneProps {
@@ -12,7 +13,6 @@ interface ImageDropzoneProps {
   fileName?: string | null
   fileSize?: number | null
   onClear: () => void
-  /** Only PNG accepted for decode (lossless required) */
   pngOnly?: boolean
   disabled?: boolean
 }
@@ -36,12 +36,15 @@ export default function ImageDropzone({
 
       if (rejectedFiles.length > 0) {
         const reason = rejectedFiles[0].errors[0]
+
         if (reason.code === 'file-too-large') {
           setDropError('File exceeds 10 MB limit. Please choose a smaller image.')
         } else if (reason.code === 'file-invalid-type') {
-          setDropError(pngOnly
-            ? 'Only PNG images are accepted for decoding (JPEG is lossy and destroys LSB data).'
-            : 'Only PNG and JPEG images are supported.')
+          setDropError(
+            pngOnly
+              ? 'Only PNG images are accepted for decoding (JPEG is lossy and destroys LSB data).'
+              : 'Only PNG and JPEG images are supported.'
+          )
         } else {
           setDropError(reason.message)
         }
@@ -55,9 +58,11 @@ export default function ImageDropzone({
     [onFileSelect, pngOnly]
   )
 
-  const acceptTypes = pngOnly
-    ? { 'image/png': ['.png'] }
-    : { 'image/png': ['.png'], 'image/jpeg': ['.jpg', '.jpeg'] }
+  // ✅ FIXED: Proper Accept type (no TypeScript error)
+  const acceptTypes: Accept = {
+    'image/png': ['.png'],
+    ...(pngOnly ? {} : { 'image/jpeg': ['.jpg', '.jpeg'] }),
+  }
 
   const { getRootProps, getInputProps, isDragReject } = useDropzone({
     onDrop,
@@ -65,7 +70,10 @@ export default function ImageDropzone({
     maxSize: 10 * 1024 * 1024,
     multiple: false,
     disabled,
-    onDragEnter: () => { setIsDragOver(true); setDropError(null) },
+    onDragEnter: () => {
+      setIsDragOver(true)
+      setDropError(null)
+    },
     onDragLeave: () => setIsDragOver(false),
   })
 
@@ -75,10 +83,13 @@ export default function ImageDropzone({
       <div className="space-y-3">
         <div className="relative rounded-xl overflow-hidden group border border-vault-border">
           {/* Preview image */}
-          <img
+          <Image
             src={preview}
             alt="Upload preview"
+            width={500}
+            height={300}
             className="w-full h-52 object-cover"
+            unoptimized
           />
 
           {/* Hover overlay */}
@@ -98,7 +109,7 @@ export default function ImageDropzone({
             <span className="text-xs font-mono text-vault-success">IMAGE READY</span>
           </div>
 
-          {/* Scan line effect on image */}
+          {/* Scan line effect */}
           <div className="absolute inset-0 scan-overlay pointer-events-none opacity-40" />
         </div>
 
@@ -124,19 +135,19 @@ export default function ImageDropzone({
         className={`
           relative border-2 border-dashed rounded-xl p-10 text-center
           cursor-pointer transition-all duration-300 select-none
-          ${disabled
-            ? 'opacity-40 cursor-not-allowed border-vault-border'
-            : isDragReject
-            ? 'border-vault-danger bg-red-500/5'
-            : isDragOver
-            ? 'border-vault-accent bg-vault-accent/5 shadow-[0_0_24px_rgba(0,212,255,0.15)]'
-            : 'border-vault-border hover:border-vault-accent/40 hover:bg-vault-surface/30'
+          ${
+            disabled
+              ? 'opacity-40 cursor-not-allowed border-vault-border'
+              : isDragReject
+              ? 'border-vault-danger bg-red-500/5'
+              : isDragOver
+              ? 'border-vault-accent bg-vault-accent/5 shadow-[0_0_24px_rgba(0,212,255,0.15)]'
+              : 'border-vault-border hover:border-vault-accent/40 hover:bg-vault-surface/30'
           }
         `}
       >
         <input {...getInputProps()} />
 
-        {/* Animated glow ring when dragging */}
         <AnimatePresence>
           {isDragOver && (
             <motion.div
@@ -156,43 +167,45 @@ export default function ImageDropzone({
           transition={{ type: 'spring', stiffness: 300, damping: 20 }}
           className="flex flex-col items-center gap-4 relative z-10"
         >
-          {/* Icon */}
           <div
             className={`
               w-16 h-16 rounded-2xl flex items-center justify-center transition-all duration-300
-              ${isDragOver
-                ? 'bg-vault-accent shadow-[0_0_24px_rgba(0,212,255,0.4)]'
-                : isDragReject
-                ? 'bg-red-500/20'
-                : 'bg-vault-surface border border-vault-border'
+              ${
+                isDragOver
+                  ? 'bg-vault-accent shadow-[0_0_24px_rgba(0,212,255,0.4)]'
+                  : isDragReject
+                  ? 'bg-red-500/20'
+                  : 'bg-vault-surface border border-vault-border'
               }
             `}
           >
             <Upload
               size={28}
-              className={isDragOver ? 'text-vault-bg' : isDragReject ? 'text-vault-danger' : 'text-vault-muted'}
+              className={
+                isDragOver
+                  ? 'text-vault-bg'
+                  : isDragReject
+                  ? 'text-vault-danger'
+                  : 'text-vault-muted'
+              }
             />
           </div>
 
-          {/* Text */}
           <div>
             <p className="font-semibold text-vault-text mb-1">
               {isDragReject
                 ? 'Invalid file type'
                 : isDragOver
                 ? 'Release to upload'
-                : 'Drag & drop your image'
-              }
+                : 'Drag & drop your image'}
             </p>
             <p className="text-vault-muted text-sm">
               {pngOnly
                 ? 'PNG only (JPEG destroys LSB data) · Max 10 MB'
-                : 'PNG or JPEG · Max 10 MB'
-              }
+                : 'PNG or JPEG · Max 10 MB'}
             </p>
           </div>
 
-          {/* Browse button */}
           {!isDragOver && !isDragReject && (
             <span className="text-xs font-mono text-vault-accent border border-vault-accent/25 px-4 py-1.5 rounded-full hover:bg-vault-accent/5 transition-colors">
               or click to browse files
@@ -201,7 +214,6 @@ export default function ImageDropzone({
         </motion.div>
       </div>
 
-      {/* Drop error */}
       <AnimatePresence>
         {dropError && (
           <motion.div
